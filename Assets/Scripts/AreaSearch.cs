@@ -7,13 +7,16 @@ public class AreaSearch : MonoBehaviour
     private GameObject[,] fogGrid = new GameObject[6, 7];
     private HashSet<(int x, int y)> pendingTiles = new HashSet<(int x, int y)>();
 
-    public Transform gridParent;
+    private GameObject selectedFogTile;
 
+    public Transform gridParent;
     public GameObject exploreIconPrefab;
 
     public float disappearDelay = 2f;
 
-    void Start()
+    [SerializeField] private Transform character;
+
+    private void Start()
     {
         InitializeFogFromHierarchy();
     }
@@ -40,10 +43,9 @@ public class AreaSearch : MonoBehaviour
                     fogGrid[x, y] = fogObj;
 
                     FogTile tile = fogObj.GetComponent<FogTile>();
+
                     if (tile == null)
-                    {
                         tile = fogObj.AddComponent<FogTile>();
-                    }
 
                     tile.xCoord = x;
                     tile.yCoord = y;
@@ -53,36 +55,102 @@ public class AreaSearch : MonoBehaviour
         }
     }
 
-    public void OnFogTileClicked(int x, int y, GameObject clickedFog)
+    public void SelectFogTile(int x, int y, GameObject clickedFog)
     {
-        // Pokud už se tento tile maže nebo neexistuje, ignoruj další kliknutí
-        if (clickedFog == null || fogGrid[x, y] == null || pendingTiles.Contains((x, y)))
+        if (clickedFog == null || pendingTiles.Contains((x, y)))
+            return;
+
+        selectedFogTile = clickedFog;
+
+        Debug.Log($"Vybrán tile [{x}, {y}]");
+    }
+
+    // TUTO METODU PŘIŘAĎ K TLAČÍTKU PROHLEDAT
+    public void SearchSelectedTile()
+    {
+        if (selectedFogTile == null)
         {
+            Debug.Log("Nejdříve vyber místo k prohledání!");
             return;
         }
 
-        Debug.Log($"Kliknuto na mlhu [{x}, {y}] – zmizí za {disappearDelay} s.");
-        pendingTiles.Add((x, y));
+        if (character == null)
+        {
+            Debug.LogError("Není přiřazena postava!");
+            return;
+        }
+
+        StartCoroutine(MoveCharacterToTile());
+    }
+
+    private IEnumerator MoveCharacterToTile()
+    {
+        Vector3 targetPosition = selectedFogTile.transform.position;
+
+        targetPosition.y = character.position.y;
+
+        float speed = 3f;
+
+        while (Vector3.Distance(character.position, targetPosition) > 0.05f)
+        {
+            character.position = Vector3.MoveTowards(
+                character.position,
+                targetPosition,
+                speed * Time.deltaTime
+            );
+
+            yield return null;
+        }
+
+        character.position = targetPosition;
+
+        Debug.Log("Postava dorazila na místo!");
+
+        StartSearching();
+    }
+
+    private void StartSearching()
+    {
+        if (selectedFogTile == null)
+            return;
+
+        FogTile tile = selectedFogTile.GetComponent<FogTile>();
+
+        if (tile == null)
+            return;
+
+        int x = tile.xCoord;
+        int y = tile.yCoord;
+
+        GameObject fog = selectedFogTile;
 
         if (exploreIconPrefab != null)
         {
-            Instantiate(exploreIconPrefab, clickedFog.transform.position + Vector3.up * 0.1f, Quaternion.identity);
+            Instantiate(
+                exploreIconPrefab,
+                fog.transform.position + Vector3.up * 0.1f,
+                Quaternion.identity
+            );
         }
 
-        StartCoroutine(RemoveTileAfterDelay(x, y, clickedFog, disappearDelay));
+        pendingTiles.Add((x, y));
+
+        StartCoroutine(RemoveTileAfterDelay(x, y, fog, disappearDelay));
+
+        selectedFogTile = null;
     }
 
-    private IEnumerator RemoveTileAfterDelay(int x, int y, GameObject targetFog, float delay)
+    private IEnumerator RemoveTileAfterDelay(
+        int x, int y, GameObject targetFog, float delay)
     {
         yield return new WaitForSeconds(delay);
 
         if (targetFog != null)
-        {
             Destroy(targetFog);
-        }
 
         fogGrid[x, y] = null;
         pendingTiles.Remove((x, y));
+
         Debug.Log($"Mlha [{x}, {y}] byla odstraněna.");
     }
 }

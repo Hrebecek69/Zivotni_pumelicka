@@ -10,7 +10,7 @@ public class FogTile : MonoBehaviour
     {
         if (areaSearchManager != null)
         {
-            areaSearchManager.OnFogTileClicked(xCoord, yCoord, gameObject);
+            areaSearchManager.SelectFogTile(xCoord, yCoord, gameObject);
         }
     }
 }
