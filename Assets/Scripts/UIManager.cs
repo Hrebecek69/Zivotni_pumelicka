@@ -2,21 +2,10 @@ using UnityEngine;
 
 public class UIManager : MonoBehaviour
 {
-    [SerializeField] private GameObject SearchAreaPanel;
-    [SerializeField] private GameObject SearchAreaCharacterPanel;
+    [SerializeField] private GameObject researchTree;
 
     private void Start()
     {
-        SearchAreaPanel.SetActive(true);
-        SearchAreaCharacterPanel.SetActive(false);
+        researchTree.SetActive(false);
     }
-
-    public void OpenSearchAreaPanel()
-    {
-        SearchAreaPanel.SetActive(true);
-    }
-    public void OpenSearchAreaCharPanel()
-    {
-        SearchAreaCharacterPanel.SetActive(true);
-    }
-}
+} 

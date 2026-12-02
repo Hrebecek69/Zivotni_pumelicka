@@ -1,27 +1,27 @@
+
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class AreaSearch : MonoBehaviour
 {
     private GameObject[,] fogGrid = new GameObject[6, 7];
-    private HashSet<(int x, int y)> pendingTiles = new HashSet<(int x, int y)>();
-
-    private GameObject selectedFogTile;
 
     public Transform gridParent;
     public GameObject exploreIconPrefab;
 
-    public float disappearDelay = 2f;
+    [Header("Exploration")]
+    [SerializeField] private Character selectedCharacter;
+    [SerializeField] private float disappearDelay = 2f;
 
-    [SerializeField] private Transform character;
+    private bool explorationMode;
+    private bool isSearching;
 
     private void Start()
     {
         InitializeFogFromHierarchy();
     }
 
-    void InitializeFogFromHierarchy()
+    private void InitializeFogFromHierarchy()
     {
         if (gridParent == null)
         {
@@ -29,128 +29,116 @@ public class AreaSearch : MonoBehaviour
             return;
         }
 
-        for (int x = 0; x < gridParent.childCount; x++)
+        for (int x = 0; x < gridParent.childCount && x < 6; x++)
         {
             Transform xParent = gridParent.GetChild(x);
 
-            for (int y = 0; y < xParent.childCount; y++)
+            for (int y = 0; y < xParent.childCount && y < 7; y++)
             {
-                Transform fogChild = xParent.GetChild(y);
+                GameObject fogObj = xParent.GetChild(y).gameObject;
+                fogGrid[x, y] = fogObj;
 
-                if (x < 6 && y < 7)
-                {
-                    GameObject fogObj = fogChild.gameObject;
-                    fogGrid[x, y] = fogObj;
+                FogTile tile = fogObj.GetComponent<FogTile>();
 
-                    FogTile tile = fogObj.GetComponent<FogTile>();
+                if (tile == null)
+                    tile = fogObj.AddComponent<FogTile>();
 
-                    if (tile == null)
-                        tile = fogObj.AddComponent<FogTile>();
+                tile.xCoord = x;
+                tile.yCoord = y;
+                tile.areaSearchManager = this;
 
-                    tile.xCoord = x;
-                    tile.yCoord = y;
-                    tile.areaSearchManager = this;
-                }
+                tile.SetHighlight(false);
             }
         }
     }
 
-    public void SelectFogTile(int x, int y, GameObject clickedFog)
+    // TUTO METODU PŘIŘAĎ K TLAČÍTKU PROZKOUMAT
+    public void Explore()
     {
-        if (clickedFog == null || pendingTiles.Contains((x, y)))
+        if (explorationMode || isSearching)
             return;
 
-        selectedFogTile = clickedFog;
-
-        Debug.Log($"Vybrán tile [{x}, {y}]");
-    }
-
-    // TUTO METODU PŘIŘAĎ K TLAČÍTKU PROHLEDAT
-    public void SearchSelectedTile()
-    {
-        if (selectedFogTile == null)
+        if (selectedCharacter == null)
         {
-            Debug.Log("Nejdříve vyber místo k prohledání!");
+            Debug.LogError("Není vybrána postava!");
             return;
         }
 
-        if (character == null)
-        {
-            Debug.LogError("Není přiřazena postava!");
-            return;
-        }
+        explorationMode = true;
 
-        StartCoroutine(MoveCharacterToTile());
+        Debug.Log("Režim prozkoumávání aktivován.");
+
+        HighlightAllTiles(true);
     }
 
-    private IEnumerator MoveCharacterToTile()
+    // Zvýraznění všech dostupných políček
+    private void HighlightAllTiles(bool active)
     {
-        Vector3 targetPosition = selectedFogTile.transform.position;
-
-        targetPosition.y = character.position.y;
-
-        float speed = 3f;
-
-        while (Vector3.Distance(character.position, targetPosition) > 0.05f)
+        foreach (GameObject fog in fogGrid)
         {
-            character.position = Vector3.MoveTowards(
-                character.position,
-                targetPosition,
-                speed * Time.deltaTime
-            );
+            if (fog == null)
+                continue;
 
-            yield return null;
+            FogTile tile = fog.GetComponent<FogTile>();
+
+            if (tile != null)
+                tile.SetHighlight(active);
         }
-
-        character.position = targetPosition;
-
-        Debug.Log("Postava dorazila na místo!");
-
-        StartSearching();
     }
 
-    private void StartSearching()
+    // Zavolá se kliknutím na FogTile
+    public void OnFogTileClicked(int x, int y, GameObject clickedFog)
     {
-        if (selectedFogTile == null)
+        if (!explorationMode || isSearching)
             return;
 
-        FogTile tile = selectedFogTile.GetComponent<FogTile>();
-
-        if (tile == null)
+        if (clickedFog == null || fogGrid[x, y] == null)
             return;
 
-        int x = tile.xCoord;
-        int y = tile.yCoord;
+        // Vypneme režim výběru
+        explorationMode = false;
 
-        GameObject fog = selectedFogTile;
+        // Zrušíme zelené zvýraznění
+        HighlightAllTiles(false);
 
+        // Spustíme pohyb a prohledávání
+        StartCoroutine(SearchTile(x, y, clickedFog));
+    }
+
+    private IEnumerator SearchTile(int x, int y, GameObject targetFog)
+    {
+        isSearching = true;
+
+        // Pozice středu políčka
+        Vector3 targetPosition = targetFog.transform.position;
+
+        // Pohyb vybrané postavy
+        yield return StartCoroutine(
+            selectedCharacter.MoveTo(targetPosition)
+        );
+
+        Debug.Log($"Postava dorazila na políčko [{x}, {y}].");
+
+        // Ikona prohledávání
         if (exploreIconPrefab != null)
         {
             Instantiate(
                 exploreIconPrefab,
-                fog.transform.position + Vector3.up * 0.1f,
+                targetFog.transform.position + Vector3.up * 0.1f,
                 Quaternion.identity
             );
         }
 
-        pendingTiles.Add((x, y));
-
-        StartCoroutine(RemoveTileAfterDelay(x, y, fog, disappearDelay));
-
-        selectedFogTile = null;
-    }
-
-    private IEnumerator RemoveTileAfterDelay(
-        int x, int y, GameObject targetFog, float delay)
-    {
-        yield return new WaitForSeconds(delay);
+        // Čekání na dokončení prohledávání
+        yield return new WaitForSeconds(disappearDelay);
 
         if (targetFog != null)
             Destroy(targetFog);
 
         fogGrid[x, y] = null;
-        pendingTiles.Remove((x, y));
 
-        Debug.Log($"Mlha [{x}, {y}] byla odstraněna.");
+        Debug.Log($"Políčko [{x}, {y}] bylo prozkoumáno.");
+
+        isSearching = false;
     }
 }
