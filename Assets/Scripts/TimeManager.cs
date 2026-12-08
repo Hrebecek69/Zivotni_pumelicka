@@ -9,7 +9,7 @@ public class TimeManager : MonoBehaviour
     private DateTime currentDate = new DateTime(2026, 1, 1);
     private float timer;
     private bool timeStopped;
-    private float gameSpeed = 1;
+    private float gameSpeed = 1f;
 
     private void Start()
     {
@@ -47,9 +47,7 @@ public class TimeManager : MonoBehaviour
     {
         if (gameSpeed < 6)
         {
-            Debug.Log($"Před SpeedUp: {gameSpeed}");
             gameSpeed += 1;
-            Debug.Log($"Po SpeedUp: {gameSpeed}");
         }
         else { return; }
     }
@@ -58,9 +56,7 @@ public class TimeManager : MonoBehaviour
     {
         if (gameSpeed > 1)
         {
-            Debug.Log($"Před SlowDown: {gameSpeed}");
             gameSpeed -= 1;
-            Debug.Log($"po SlowDown: {gameSpeed}");
         }
         else { return; }
     }
